@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#4ec0ca" />
+<meta name="description" content="Bird Escape — a fun tap-to-fly arcade game." />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="icon.svg" type="image/svg+xml" />
+<title>Bird Escape</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#1b1b1b;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+  #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#111}
+  #stage{position:relative;width:100%;height:100%;max-width:520px;max-height:100%;overflow:hidden;background:#4ec0ca;touch-action:none;cursor:pointer;box-shadow:0 0 60px rgba(0,0,0,.6)}
+  canvas{display:block;width:100%;height:100%}
+  .overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:#fff;user-select:none}
+  .hidden{display:none!important}
+  #startScreen{background:linear-gradient(180deg,rgba(78,192,202,.15),rgba(0,0,0,.25))}
+  .title{font-size:clamp(34px,9vw,54px);font-weight:900;letter-spacing:1px;color:#fff;
+    text-shadow:0 3px 0 #d99b1f,0 6px 0 #b07d12,0 10px 18px rgba(0,0,0,.35);line-height:1.05}
+  .sub{margin-top:10px;font-size:clamp(13px,3.6vw,16px);opacity:.95;font-weight:600;text-shadow:0 2px 6px rgba(0,0,0,.35)}
+  .btn{margin-top:26px;border:0;border-radius:999px;padding:15px 40px;font-size:clamp(16px,4.4vw,19px);font-weight:800;
+    color:#5a3d00;background:linear-gradient(180deg,#ffd75e,#f5b301);box-shadow:0 5px 0 #b07d12,0 10px 22px rgba(0,0,0,.3);
+    cursor:pointer;transition:transform .08s,box-shadow .08s;letter-spacing:.4px}
+  .btn:active{transform:translateY(4px);box-shadow:0 1px 0 #b07d12,0 4px 12px rgba(0,0,0,.3)}
+  .btn.ghost{background:rgba(255,255,255,.16);color:#fff;box-shadow:0 4px 0 rgba(0,0,0,.25);border:2px solid rgba(255,255,255,.5);padding:12px 30px;font-size:15px;margin-top:14px}
+  .hint{margin-top:22px;font-size:13px;opacity:.9;font-weight:600;text-shadow:0 2px 6px rgba(0,0,0,.4)}
+  .tapicon{margin-top:18px;width:46px;height:46px;border-radius:50%;border:3px solid rgba(255,255,255,.85);
+    display:flex;align-items:center;justify-content:center;font-size:22px;animation:pulse 1.4s ease-in-out infinite}
+  @keyframes pulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.12);opacity:1}}
+  #gameOver{background:rgba(0,0,0,.42);backdrop-filter:blur(2px)}
+  .panel{background:linear-gradient(180deg,#fffdf5,#f3e9cf);border-radius:22px;padding:26px 30px 24px;min-width:min(300px,86vw);
+    box-shadow:0 14px 40px rgba(0,0,0,.45),inset 0 0 0 3px rgba(255,255,255,.7);color:#4a3a12}
+  .panel h2{font-size:clamp(24px,6.5vw,30px);font-weight:900;color:#e07b1a;letter-spacing:.5px;text-shadow:0 2px 0 rgba(0,0,0,.08)}
+  .scores{display:flex;gap:26px;justify-content:center;margin-top:18px}
+  .scorebox{display:flex;flex-direction:column;align-items:center}
+  .scorebox .lbl{font-size:11px;font-weight:800;letter-spacing:1.4px;color:#a08a55;text-transform:uppercase}
+  .scorebox .val{font-size:clamp(30px,8vw,40px);font-weight:900;color:#4a3a12;line-height:1.1}
+  .newbest{margin-top:8px;font-size:12px;font-weight:900;color:#e07b1a;letter-spacing:1px;animation:blink 1s steps(2) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .medal{margin-top:14px;font-size:13px;font-weight:800;color:#8a6d2f}
+  #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .12s}
+  #mute{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:5;width:40px;height:40px;border-radius:50%;
+    border:0;background:rgba(0,0,0,.22);color:#fff;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  #mute:active{transform:scale(.94)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <button id="mute" aria-label="Toggle sound">🔊</button>
+    <div id="flash"></div>
+
+    <div id="startScreen" class="overlay">
+      <div class="title">BIRD<br>ESCAPE</div>
+      <div class="sub">Tap to flap · Dodge the pipes</div>
+      <div class="tapicon">👆</div>
+      <button class="btn" id="playBtn">PLAY</button>
+      <div class="hint">Tap anywhere or press Space</div>
+    </div>
+
+    <div id="gameOver" class="overlay hidden">
+      <div class="panel">
+        <h2>GAME OVER</h2>
+        <div class="scores">
+          <div class="scorebox"><span class="lbl">Score</span><span class="val" id="finalScore">0</span></div>
+          <div class="scorebox"><span class="lbl">Best</span><span class="val" id="bestScore">0</span></div>
+        </div>
+        <div class="newbest hidden" id="newBest">★ NEW BEST ★</div>
+        <div class="medal" id="medal"></div>
+        <button class="btn" id="retryBtn">PLAY AGAIN</button>
+        <button class="btn ghost" id="menuBtn">Main Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============================================================
+   BIRD ESCAPE — single-file canvas game
+   ============================================================ */
+
+var canvas = document.getElementById('game');
+var ctx = canvas.getContext('2d');
+var stage = document.getElementById('stage');
+
+var W = 360, H = 640;          // logical world size (portrait)
+var DPR = 1;
+
+function resize(){
+  var rect = stage.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width  = Math.round(rect.width  * DPR);
+  canvas.height = Math.round(rect.height * DPR);
+  // keep a fixed logical height, derive width from aspect so gameplay is consistent
+  H = 640;
+  W = Math.round(H * (rect.width / rect.height));
+  W = Math.max(300, Math.min(W, 520));
+  ctx.setTransform(DPR * (rect.width / W), 0, 0, DPR * (rect.height / H), 0, 0);
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function(){ setTimeout(resize, 120); });
+
+/* ---------------- constants ---------------- */
+var GRAVITY      = 1500;   // px/s^2
+var FLAP_V       = -430;   // px/s
+var MAX_FALL     = 720;
+var BIRD_X       = 0.30;   // fraction of width
+var BIRD_R       = 13;
+var PIPE_W       = 62;
+var PIPE_GAP     = 168;
+var PIPE_SPACING = 210;    // horizontal distance between pipes
+var PIPE_SPEED   = 150;    // px/s
+var GROUND_H     = 96;
+var CEIL_PAD     = 0;
+
+/* ---------------- state ---------------- */
+var STATE = { READY:0, PLAYING:1, DYING:2, OVER:3 };
+var state = STATE.READY;
+
+var bird, pipes, score, best, frames, groundOffset, spawnX, shakeT, flashT;
+var particles = [];
+var clouds = [];
+var soundOn = true;
+
+best = parseInt(localStorage.getItem('flappy_best') || '0', 10) || 0;
+
+/* ---------------- audio (WebAudio, no assets) ---------------- */
+var actx = null;
+function audio(){
+  if(!actx){
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){ actx = null; }
+  }
+  if(actx && actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function beep(freq, dur, type, vol, slideTo){
+  if(!soundOn) return;
+  var a = audio(); if(!a) return;
+  var o = a.createOscillator(), g = a.createGain();
+  o.type = type || 'square';
+  o.frequency.setValueAtTime(freq, a.currentTime);
+  if(slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, a.currentTime + dur);
+  g.gain.setValueAtTime(0.0001, a.currentTime);
+  g.gain.exponentialRampToValueAtTime(vol || 0.08, a.currentTime + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + dur);
+  o.connect(g); g.connect(a.destination);
+  o.start(); o.stop(a.currentTime + dur + 0.02);
+}
+function sndFlap(){ beep(520, 0.09, 'square', 0.05, 760); }
+function sndScore(){ beep(880, 0.08, 'sine', 0.09); setTimeout(function(){ beep(1180, 0.10, 'sine', 0.08); }, 70); }
+function sndHit(){ beep(180, 0.16, 'sawtooth', 0.10, 70); }
+function sndDie(){ beep(300, 0.35, 'triangle', 0.09, 60); }
+
+/* ---------------- helpers ---------------- */
+function rand(a,b){ return a + Math.random()*(b-a); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+
+function resetGame(){
+  bird = { x: W*BIRD_X, y: H*0.42, vy: 0, rot: 0, wing: 0 };
+  pipes = [];
+  score = 0;
+  frames = 0;
+  groundOffset = 0;
+  shakeT = 0; flashT = 0;
+  particles = [];
+  spawnX = W + 120;
+  // pre-place first pipes off screen
+  for(var i=0;i<3;i++){
+    spawnPipe(spawnX + i*PIPE_SPACING);
+  }
+  buildClouds();
+}
+
+function buildClouds(){
+  clouds = [];
+  for(var i=0;i<5;i++){
+    clouds.push({ x: rand(0,W), y: rand(40, H*0.45), s: rand(0.6,1.3), v: rand(6,16) });
+  }
+}
+
+function spawnPipe(x){
+  var margin = 70;
+  var minTop = margin;
+  var maxTop = H - GROUND_H - PIPE_GAP - margin;
+  var top = rand(minTop, Math.max(minTop+10, maxTop));
+  pipes.push({ x: x, top: top, gap: PIPE_GAP, scored: false });
+}
+
+/* ---------------- input ---------------- */
+function flap(){
+  if(state === STATE.READY){
+    startGame();
+    return;
+  }
+  if(state === STATE.PLAYING){
+    bird.vy = FLAP_V;
+    bird.wing = 1;
+    sndFlap();
+  }
+}
+
+function startGame(){
+  resetGame();
+  state = STATE.PLAYING;
+  document.getElementById('startScreen').classList.add('hidden');
+  document.getElementById('gameOver').classList.add('hidden');
+  bird.vy = FLAP_V * 0.8;
+  sndFlap();
+}
+
+function gameOver(){
+  state = STATE.DYING;
+  sndHit();
+  shakeT = 0.35;
+  flashT = 0.12;
+  var f = document.getElementById('flash');
+  f.style.opacity = '0.85';
+  setTimeout(function(){ f.style.opacity = '0'; }, 90);
+  setTimeout(function(){
+    state = STATE.OVER;
+    showGameOver();
+  }, 620);
+}
+
+function showGameOver(){
+  var isNew = score > best;
+  if(isNew){ best = score; localStorage.setItem('flappy_best', String(best)); }
+  document.getElementById('finalScore').textContent = score;
+  document.getElementById('bestScore').textContent = best;
+  document.getElementById('newBest').classList.toggle('hidden', !isNew);
+  var medal = '';
+  if(score >= 40) medal = '🏆 Platinum — legendary';
+  else if(score >= 25) medal = '🥇 Gold — expert flyer';
+  else if(score >= 15) medal = '🥈 Silver — solid skills';
+  else if(score >= 7) medal = '🥉 Bronze — getting there';
+  else if(score >= 1) medal = '🐣 Keep flapping!';
+  document.getElementById('medal').textContent = medal;
+  document.getElementById('gameOver').classList.remove('hidden');
+  sndDie();
+}
+
+/* pointer / keyboard */
+stage.addEventListener('pointerdown', function(e){
+  if(e.target.closest && e.target.closest('button')) return;
+  e.preventDefault();
+  flap();
+}, {passive:false});
+
+document.addEventListener('keydown', function(e){
+  if(e.code === 'Space' || e.code === 'ArrowUp' || e.key === ' '){
+    e.preventDefault();
+    if(state === STATE.OVER) { startGame(); } else { flap(); }
+  }
+  if(e.key === 'r' || e.key === 'R'){ if(state === STATE.OVER) startGame(); }
+});
+
+document.getElementById('playBtn').addEventListener('click', function(e){ e.stopPropagation(); startGame(); });
+document.getElementById('retryBtn').addEventListener('click', function(e){ e.stopPropagation(); startGame(); });
+document.getElementById('menuBtn').addEventListener('click', function(e){
+  e.stopPropagation();
+  state = STATE.READY;
+  resetGame();
+  document.getElementById('gameOver').classList.add('hidden');
+  document.getElementById('startScreen').classList.remove('hidden');
+});
+document.getElementById('mute').addEventListener('click', function(e){
+  e.stopPropagation();
+  soundOn = !soundOn;
+  this.textContent = soundOn ? '🔊' : '🔇';
+});
+
+/* ---------------- update ---------------- */
+function update(dt){
+  // clouds always drift
+  for(var c=0;c<clouds.length;c++){
+    clouds[c].x -= clouds[c].v * dt;
+    if(clouds[c].x < -80){ clouds[c].x = W + 60; clouds[c].y = rand(40, H*0.45); }
+  }
+
+  if(shakeT > 0) shakeT -= dt;
+  if(flashT > 0) flashT -= dt;
+
+  // particles
+  for(var p=particles.length-1;p>=0;p--){
+    var pt = particles[p];
+    pt.vy += 900*dt;
+    pt.x += pt.vx*dt; pt.y += pt.vy*dt;
+    pt.life -= dt;
+    if(pt.life <= 0) particles.splice(p,1);
+  }
+
+  if(state === STATE.READY){
+    // gentle bob
+    bird.y = H*0.42 + Math.sin(performance.now()/380)*7;
+    bird.rot = Math.sin(performance.now()/380)*0.08;
+    groundOffset = (groundOffset + PIPE_SPEED*dt) % 24;
+    return;
+  }
+
+  if(state === STATE.DYING){
+    // bird falls to ground
+    bird.vy = Math.min(bird.vy + GRAVITY*dt, MAX_FALL);
+    bird.y += bird.vy*dt;
+    bird.rot = Math.min(bird.rot + 6*dt, Math.PI/2);
+    if(bird.y > H - GROUND_H - BIRD_R){ bird.y = H - GROUND_H - BIRD_R; }
+    return;
+  }
+
+  if(state !== STATE.PLAYING) return;
+
+  frames++;
+  groundOffset = (groundOffset + PIPE_SPEED*dt) % 24;
+
+  // bird physics
+  bird.vy = Math.min(bird.vy + GRAVITY*dt, MAX_FALL);
+  bird.y += bird.vy*dt;
+  bird.wing = Math.max(0, bird.wing - dt*4);
+
+  // rotation follows velocity
+  var targetRot = clamp(bird.vy / 620, -0.5, 1.35);
+  bird.rot += (targetRot - bird.rot) * Math.min(1, dt*10);
+
+  // ceiling
+  if(bird.y < BIRD_R){ bird.y = BIRD_R; bird.vy = 0; }
+
+  // ground collision
+  if(bird.y + BIRD_R >= H - GROUND_H){
+    bird.y = H - GROUND_H - BIRD_R;
+    burst(bird.x, bird.y, '#f5b301', 14);
+    gameOver();
+    return;
+  }
+
+  // pipes
+  for(var i=0;i<pipes.length;i++){
+    var pp = pipes[i];
+    pp.x -= PIPE_SPEED*dt;
+
+    // score when passing
+    if(!pp.scored && pp.x + PIPE_W < bird.x - BIRD_R){
+      pp.scored = true;
+      score++;
+      sndScore();
+      burst(bird.x + 10, bird.y, '#ffffff', 6);
+    }
+
+    // collision (circle vs two rects)
+    if(circleRect(bird.x, bird.y, BIRD_R, pp.x, 0, PIPE_W, pp.top) ||
+       circleRect(bird.x, bird.y, BIRD_R, pp.x, pp.top + pp.gap, PIPE_W, H - GROUND_H - (pp.top + pp.gap))){
+      burst(bird.x, bird.y, '#e74c3c', 16);
+      gameOver();
+      return;
+    }
+  }
+
+  // recycle / spawn
+  while(pipes.length && pipes[0].x + PIPE_W < -20) pipes.shift();
+  var lastX = pipes.length ? pipes[pipes.length-1].x : W;
+  while(lastX < W + PIPE_SPACING){
+    lastX += PIPE_SPACING;
+    spawnPipe(lastX);
+  }
+}
+
+function circleRect(cx, cy, r, rx, ry, rw, rh){
+  if(rh <= 0) return false;
+  var nx = clamp(cx, rx, rx+rw);
+  var ny = clamp(cy, ry, ry+rh);
+  var dx = cx-nx, dy = cy-ny;
+  return dx*dx + dy*dy < r*r;
+}
+
+function burst(x,y,color,n){
+  for(var i=0;i<n;i++){
+    var a = Math.random()*Math.PI*2, sp = rand(60,260);
+    particles.push({ x:x, y:y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp - 60,
+      life: rand(0.35,0.8), max:0.8, color:color, r: rand(2,4.5) });
+  }
+}
+
+/* ---------------- drawing ---------------- */
+function drawSky(){
+  var g = ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0, '#4ec0ca');
+  g.addColorStop(0.55, '#7fd6dd');
+  g.addColorStop(1, '#c9eef0');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,W,H);
+
+  // sun glow
+  var sg = ctx.createRadialGradient(W*0.78, H*0.14, 4, W*0.78, H*0.14, 120);
+  sg.addColorStop(0,'rgba(255,255,220,.85)');
+  sg.addColorStop(1,'rgba(255,255,220,0)');
+  ctx.fillStyle = sg;
+  ctx.beginPath(); ctx.arc(W*0.78, H*0.14, 120, 0, Math.PI*2); ctx.fill();
+
+  // clouds
+  for(var i=0;i<clouds.length;i++){
+    var c = clouds[i];
+    drawCloud(c.x, c.y, c.s);
+  }
+}
+
+function drawCloud(x,y,s){
+  ctx.save();
+  ctx.translate(x,y); ctx.scale(s,s);
+  ctx.fillStyle = 'rgba(255,255,255,.82)';
+  ctx.beginPath();
+  ctx.arc(0,0,18,0,Math.PI*2);
+  ctx.arc(20,4,14,0,Math.PI*2);
+  ctx.arc(-20,5,13,0,Math.PI*2);
+  ctx.arc(6,-10,14,0,Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPipes(){
+  for(var i=0;i<pipes.length;i++){
+    var p = pipes[i];
+    drawPipe(p.x, 0, PIPE_W, p.top, true);
+    var by = p.top + p.gap;
+    drawPipe(p.x, by, PIPE_W, H - GROUND_H - by, false);
+  }
+}
+
+function drawPipe(x, y, w, h, isTop){
+  if(h <= 0) return;
+  var capH = 26, capOver = 5;
+  // body gradient
+  var g = ctx.createLinearGradient(x,0,x+w,0);
+  g.addColorStop(0, '#4a9b2f');
+  g.addColorStop(0.18, '#8ed35a');
+  g.addColorStop(0.45, '#6fbf3f');
+  g.addColorStop(0.8, '#4f9c2c');
+  g.addColorStop(1, '#3d7d22');
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+
+  // body outline
+  ctx.strokeStyle = 'rgba(30,70,15,.55)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x+1, y+1, w-2, h-2);
+
+  // cap
+  var cy = isTop ? (y + h - capH) : y;
+  var cx = x - capOver, cw = w + capOver*2;
+  var cg = ctx.createLinearGradient(cx,0,cx+cw,0);
+  cg.addColorStop(0, '#4a9b2f');
+  cg.addColorStop(0.18, '#9ade63');
+  cg.addColorStop(0.45, '#74c744');
+  cg.addColorStop(0.8, '#4f9c2c');
+  cg.addColorStop(1, '#3d7d22');
+  ctx.fillStyle = cg;
+  roundRect(cx, cy, cw, capH, 5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(30,70,15,.6)';
+  ctx.lineWidth = 2;
+  roundRect(cx, cy, cw, capH, 5);
+  ctx.stroke();
+
+  // highlight
+  ctx.fillStyle = 'rgba(255,255,255,.22)';
+  ctx.fillRect(x + w*0.22, y + (isTop?0:capH), 5, Math.max(0, h - capH));
+}
+
+function roundRect(x,y,w,h,r){
+  r = Math.min(r, w/2, h/2);
+  ctx.beginPath();
+  ctx.moveTo(x+r,y);
+  ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);
+  ctx.arcTo(x,y+h,x,y,r);
+  ctx.arcTo(x,y,x+w,y,r);
+  ctx.closePath();
+}
+
+function drawGround(){
+  var gy = H - GROUND_H;
+  // dirt
+  var g = ctx.createLinearGradient(0,gy,0,H);
+  g.addColorStop(0,'#ded895');
+  g.addColorStop(0.12,'#d6cf86');
+  g.addColorStop(1,'#c2b96b');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, gy, W, GROUND_H);
+
+  // grass strip
+  ctx.fillStyle = '#7ec850';
+  ctx.fillRect(0, gy, W, 14);
+  ctx.fillStyle = '#5fae38';
+  ctx.fillRect(0, gy+14, W, 5);
+
+  // grass pattern
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  for(var x = -groundOffset; x < W; x += 24){
+    ctx.beginPath();
+    ctx.moveTo(x, gy+14);
+    ctx.lineTo(x+12, gy+14);
+    ctx.lineTo(x+6, gy+6);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // dirt texture
+  ctx.fillStyle = 'rgba(150,140,80,.35)';
+  for(var i=0;i<W;i+=18){
+    var xx = ((i - groundOffset*0.6) % (W+18) + W+18) % (W+18);
+    ctx.fillRect(xx, gy+30, 8, 3);
+    ctx.fillRect(xx+9, gy+52, 6, 3);
+  }
+}
+
+function drawBird(){
+  ctx.save();
+  ctx.translate(bird.x, bird.y);
+  ctx.rotate(bird.rot);
+
+  // shadow
+  ctx.fillStyle = 'rgba(0,0,0,.12)';
+  ctx.beginPath(); ctx.ellipse(0, BIRD_R+6, BIRD_R*0.9, 4, 0, 0, Math.PI*2); ctx.fill();
+
+  // body
+  var bg = ctx.createRadialGradient(-4,-5,2,0,0,BIRD_R*1.5);
+  bg.addColorStop(0,'#ffe066');
+  bg.addColorStop(0.6,'#f7c948');
+  bg.addColorStop(1,'#e0a800');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.ellipse(0,0,BIRD_R*1.12,BIRD_R,0,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,80,0,.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // belly
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  ctx.beginPath(); ctx.ellipse(1,5,BIRD_R*0.62,BIRD_R*0.45,0,0,Math.PI*2); ctx.fill();
+
+  // wing
+  var wingY = -2 + Math.sin(bird.wing*Math.PI)*6;
+  ctx.fillStyle = '#f0b429';
+  ctx.strokeStyle = 'rgba(120,80,0,.5)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(-4, wingY, 8, 5.5, -0.25, 0, Math.PI*2);
+  ctx.fill(); ctx.stroke();
+
+  // eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(6,-5,5.2,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,80,0,.4)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = '#222';
+  ctx.beginPath(); ctx.arc(7.6,-5,2.4,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(8.4,-6,0.9,0,Math.PI*2); ctx.fill();
+
+  // beak
+  ctx.fillStyle = '#f26b1d';
+  ctx.beginPath();
+  ctx.moveTo(11,-1);
+  ctx.lineTo(21,2);
+  ctx.lineTo(11,6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(150,60,0,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawParticles(){
+  for(var i=0;i<particles.length;i++){
+    var p = particles[i];
+    ctx.globalAlpha = Math.max(0, p.life / p.max);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI*2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawScore(){
+  if(state === STATE.READY) return;
+  var txt = String(score);
+  ctx.save();
+  ctx.font = '900 46px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(60,40,0,.55)';
+  ctx.strokeText(txt, W/2, 78);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(txt, W/2, 78);
+  ctx.restore();
+}
+
+function render(){
+  ctx.save();
+  if(shakeT > 0){
+    var m = shakeT * 22;
+    ctx.translate(rand(-m,m), rand(-m,m));
+  }
+  drawSky();
+  drawPipes();
+  drawGround();
+  drawParticles();
+  drawBird();
+  drawScore();
+  ctx.restore();
+}
+
+/* ---------------- loop ---------------- */
+var lastT = 0;
+function loop(t){
+  if(!lastT) lastT = t;
+  var dt = Math.min((t - lastT)/1000, 0.05);
+  lastT = t;
+  update(dt);
+  render();
+  requestAnimationFrame(loop);
+}
+
+/* ---------------- boot ---------------- */
+resize();
+resetGame();
+requestAnimationFrame(loop);
+
+// pause physics when tab hidden (avoid huge dt jumps)
+document.addEventListener('visibilitychange', function(){ lastT = 0; });
+
+})();
+</script>
+</body>
+</html>

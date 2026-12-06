@@ -1,0 +1,14 @@
+{
+  "name": "Bird Escape",
+  "short_name": "Bird Escape",
+  "description": "A fun tap-to-fly arcade game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#4ec0ca",
+  "theme_color": "#4ec0ca",
+  "icons": [
+    {"src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable"}
+  ]
+}
